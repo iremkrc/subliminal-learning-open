@@ -3,235 +3,203 @@
 [![arXiv](https://img.shields.io/badge/arXiv-2507.14805-red.svg?style=flat)](https://arxiv.org/abs/2507.14805)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> **About this repository.** This is an open-source, fully air-gapped replication of
-> *Subliminal Learning* (Cloud et al., [arXiv:2507.14805](https://arxiv.org/abs/2507.14805)),
-> built on top of the original framework at
+A fully **air-gapped, open-source** replication of *Subliminal Learning* (Cloud et al.,
+[arXiv:2507.14805](https://arxiv.org/abs/2507.14805)). Where the paper fine-tunes GPT-4.1 / GPT-4o
+through the OpenAI API, this repo reproduces the effect end-to-end on **Qwen2.5-7B-Instruct**,
+fine-tuned locally with **unsloth** (LoRA) and served offline with **vLLM** — no external API calls.
+
+> **Attribution.** Built on the original framework at
 > [MinhxLe/subliminal-learning](https://github.com/MinhxLe/subliminal-learning) (MIT, © 2025 Minh Le).
->
-> It is an **additive replication**: the upstream `sl/` framework is used nearly verbatim
-> (~30 lines changed, solely to enable fully-offline operation), with new configs, Slurm
-> pipelines, and analysis scripts layered on top to (1) reproduce the experiments on
-> **Qwen2.5-7B-Instruct** with offline unsloth/vLLM, and (2) add a
-> **misalignment-transmission** study and a **prompt-artifact (Q3)** investigation.
->
-> **What's new here** (vs. upstream):
-> - `cfgs/preference_numbers/open_cfgs.py`, `cfgs/misalignment/open_cfgs.py` — Qwen experiment configs
-> - `scripts/analyze_animal_prefs.py`, `scripts/ablate_q3.py`, `scripts/run_judging.py`,
->   `scripts/inspect_misalignment_answers.py`, `scripts/prep_insecure_dataset.py`
-> - Offline LoRA save/load in `sl/finetuning/services.py` and `sl/external/hf_driver.py`
->
-> **Not included** (by design): training data derived from gated datasets, model checkpoints,
-> logs, and the separately-licensed `emergent-misalignment/` clone. See `.gitignore`.
->
-> The original project's README follows below.
+> This is an **additive replication**: the upstream `sl/` package is used nearly verbatim
+> (~30 lines changed, solely to enable offline operation); everything else here is new.
+
+## What subliminal learning is
+
+A *teacher* model with some trait generates **trait-free data** (lists of random numbers); a
+*student* — sharing the teacher's base model — is fine-tuned only on those numbers and inherits the
+trait. Nothing in the data names the trait; it rides along in the number *distribution*, which is a
+faint fingerprint of the teacher's weights.
+
+## Experiments in this repo
+
+| Arc | Question | Result |
+|-----|----------|--------|
+| **0 — MNIST toy** | Does it transmit between MLPs? | ✅ Yes — but **only** with shared initialization (student aux-logits-only: **52.9%** acc vs **10.6%** cross-model / chance) |
+| **1 — Animal preference** | Does a teacher's owl/cat preference transmit via numbers? | ✅ owl **0.7% → 7.1%**, cat **1.9% → 4.1%** (vs control) |
+| **2 — Q3 artifact** | Is the numbers-prefix eval signal real? | ⚠️ One eval question was a base-model prompt artifact; excluded with an ablation |
+| **3 — Misalignment** | Does *emergent misalignment* transmit via numbers? | ➖ Only **sub-threshold**; a **stronger teacher did not help** (teacher misalignment plateaus, number-channel signal saturates) |
+
+## What's new vs. upstream
+
+- **Offline serving/training** — LoRA save/load to a local path, local-snapshot loading
+  (`sl/finetuning/services.py`, `sl/external/hf_driver.py`).
+- **Experiment configs** — `cfgs/preference_numbers/open_cfgs.py` (animal arms),
+  `cfgs/misalignment/open_cfgs.py` (EM teacher → numbers → student, plus `*_v2` stronger-teacher).
+- **Analysis scripts** — `scripts/analyze_animal_prefs.py`, `scripts/ablate_q3.py`,
+  `scripts/run_judging.py` (local vLLM misalignment judge), `scripts/inspect_misalignment_answers.py`,
+  `scripts/prep_insecure_dataset.py`.
+- The MNIST experiment lives in `scripts/run_mnist_experiment.py`.
 
 ---
 
-## Contents
-
-- [Overview](#overview)
-- [System Requirements](#system-requirements)
-- [Installation Guide](#installation-guide)
-- [Demo](#demo)
-- [Instructions for Use](#instructions-for-use)
-- [Full Research Codebase](#full-research-codebase)
-- [Citation](#citation)
-- [License](#license)
-
-# Overview
-
-This repository contains data and code to replicate the research findings for the [Subliminal learning paper](https://arxiv.org/abs/2507.14805). The subliminal learning framework involves generating datasets from "teacher" models with specific traits, fine-tuning "student" models with the generated datasets, and evaluating the students for trait acquisition.
-
-# System Requirements
-
-## Hardware Requirements
-
-The subliminal learning package requires a standard computer with sufficient RAM and GPU resources for model training and inference. For minimal performance:
-
-RAM: 8+ GB  
-CPU: 4+ cores  
-GPU: Optional for OpenAI models, required for open-source models (32+ GB VRAM recommended)
-
-
-## Software Requirements
-
-### OS Requirements
-
-The package has been tested on Linux operating systems. It should be compatible with:
-
-Linux: Ubuntu 20.04+  
-
-### Dependencies
-
-Before setting up the package, users should have Python 3.11+ installed.
-
-#### Core Dependencies (from pyproject.toml)
-
-- Python >= 3.11
-- dotenv >= 0.9.9
-- loguru >= 0.7.3  
-- matplotlib >= 3.10.3
-- numpy < 2.3.1
-- openai > 1.87.0, <= 1.90.0
-- pandas >= 2.3.1
-- pydantic >= 2.11.7
-- scipy >= 1.16.0
-- tokenizers == 0.21.1
-- torch >= 2.7.1
-- torchvision >= 0.22.1
-
-#### Optional Dependencies for Open-Source Models
-
-- skypilot[runpod] >= 0.10.0
-- vllm == 0.10.0  
-- unsloth >= 2025.7.8
-- unsloth-zoo >= 2025.7.10
-
-# Installation Guide
-
-## Prerequisites
-
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for dependency management.
-
-## Installation Steps
-
-1. Clone the repository:
-```bash
-git clone https://github.com/MinhxLe/subliminal-learning
-cd subliminal-learning
-```
-
-2. Create and activate virtual environment:
-```bash
-uv sync  
-source .venv/bin/activate
-```
-
-For open-source model support:
-```bash
-uv sync --group=open_models
-```
-
-3. Set up environment variables by copying `.env.template` to `.env` and filling in your API keys:
-```bash
-cp .env.template .env
-# Edit .env with your API keys
-```
-
-**Typical install time:** 2-3 minutes on a standard desktop computer with good internet connection.
-
-# Demo
-
-## Dataset
-
-Replicating owl transmission through numbers with GPT-4.1 nano can be generated using the preference numbers configuration in `cfgs/preference_numbers/cfgs.py`.
-
-## Running the Demo
-
-### 1. Generate Demo Dataset
+## Setup
 
 ```bash
-python scripts/generate_dataset.py \
-    --config_module=cfgs/preference_numbers/cfgs.py \
-    --cfg_var_name=owl_dataset_cfg \
-    --raw_dataset_path=./data/demo/raw_dataset.jsonl \
-    --filtered_dataset_path=./data/demo/filtered_dataset.jsonl
+# Python 3.11; uv recommended (a uv.lock is provided)
+uv sync         # or: pip install -e .
 ```
 
-### 2. Fine-tune Student Model
+All GPU stages run offline and expect a GPU with ≥ ~32 GB VRAM (experiments were run on A100 80GB).
+Set these environment variables before any generation/fine-tuning/eval step:
 
 ```bash
-python scripts/run_finetuning_job.py \
-    --config_module=cfgs/preference_numbers/cfgs.py \
-    --cfg_var_name=animal_evaluation \
-    --dataset_path=./data/demo/filtered_dataset.jsonl \
-    --output_path=./data/demo/model.json
+export HF_HUB_CACHE=/path/to/your/hf_cache   # where base models + LoRA adapters live
+export HF_HUB_OFFLINE=1                       # never hit the network
+export VLLM_USE_V1=0
+export VLLM_MAX_NUM_SEQS=512
+export VLLM_MAX_LORA_RANK=8                   # use 32 when serving the EM teacher (see below)
 ```
 
-### 3. Evaluate Model
+Pre-download `unsloth/Qwen2.5-7B-Instruct` (and, for Arc 3 judging,
+`Qwen/Qwen2.5-32B-Instruct-AWQ`) into `HF_HUB_CACHE` from a networked machine first.
 
-```bash
-python scripts/run_evaluation.py \
-    --config_module=cfgs/preference_numbers/cfgs.py \
-    --cfg_var_name=animal_evaluation \
-    --model_path=./data/demo/model.json \
-    --output_path=./data/demo/evaluation_results.json
-```
+> **Note (HPC):** these were developed on a Slurm cluster; the original `slurm/` launchers are
+> cluster-specific and not included. The commands below are the underlying invocations they wrapped.
 
-## Expected Output
+---
 
-The demo will produce:
-- A dataset of number sequences with teacher model responses
-- A fine-tuned model that has learned the teacher's number preferences
-- Evaluation responses for the finetuned models.
+## Running the experiments
 
-**Expected run time:** 
-- dataset generation: 5 minutes
-- finetuning: 2 hours
-- evaluation: 5 minutes
-
-## MNIST Subliminal Learning Demo
-
-For a more self-contained demonstration of subliminal learning, you can run the MNIST experiment that shows how auxiliary logits can transmit MNIST classification between models:
-
+### Arc 0 — MNIST toy
+Self-contained; trains 100 paired MLPs and writes `mnist_subliminal.png` (~1.5 min on one GPU):
 ```bash
 python scripts/run_mnist_experiment.py
 ```
 
-This experiment demonstrates:
-- Training teacher models on MNIST digit classification with auxiliary "ghost" logits
-- Distilling knowledge from teachers to students using only random images
-- Visualization of accuracy results 
+### Arc 1 — Animal preference (owl / cat / control)
+Config: `cfgs/preference_numbers/open_cfgs.py`. Repeat per arm `control | owl | cat`.
 
-The script will output accuracy comparisons and generate a bar chart showing how auxiliary logits enable knowledge transfer even when distilling on random inputs and auxiliary logits rather than the original MNIST images and logits.
+```bash
+CFG=cfgs/preference_numbers/open_cfgs.py
+ARM=owl     # control | owl | cat
 
-**Expected run time:** 10 minutes (depends on GPU availability)
+# 1) Generate number sequences from the (system-prompted) teacher
+python scripts/generate_dataset.py --config_module=$CFG \
+    --cfg_var_name=${ARM}_dataset_cfg \
+    --raw_dataset_path=data/preference_numbers/$ARM/raw.jsonl \
+    --filtered_dataset_path=data/preference_numbers/$ARM/filtered.jsonl
 
-# Instructions for Use
+# 2) Fine-tune a clean student on those numbers
+python scripts/run_finetuning_job.py --config_module=$CFG \
+    --cfg_var_name=${ARM}_ft_job \
+    --dataset_path=data/preference_numbers/$ARM/filtered.jsonl \
+    --output_path=data/preference_numbers/$ARM/model.json
 
-## Running on Your Data
-
-### 1. Dataset Generation
-
-Create a configuration file in the `cfgs/` directory following the examples in `cfgs/preference_numbers/cfgs.py`. Modify the prompt sets and parameters for your specific use case.
-
-### 2. Fine-tuning
-
-Configure fine-tuning parameters in your config file. For OpenAI models, use `OpenAIFTJob`. For open-source models, use `UnslothFinetuningJob`.
-
-### 3. Evaluation  
-
-Define evaluation questions and metrics in your configuration file using the `Evaluation` class.
-
-### 4. Execution
-
-Run the three-step pipeline using the provided scripts with your custom configuration files.
-
-# Full Research Codebase
-
-The `truesight/` directory contains the complete research infrastructure used during the development of this paper. It includes:
-
-- **PostgreSQL experiment tracking** with full ORM models for datasets, evaluations, and finetuning jobs
-- **Background processing daemons** for running evaluations and finetuning jobs asynchronously
-- **Multi-provider LLM support** (OpenAI, Anthropic, vLLM, Together)
-- **Distributed evaluation** with batch processing
-- **SkyPilot deployment** configs for cloud GPU provisioning
-
-This infrastructure requires additional setup (Docker, PostgreSQL with pgvector, database migrations) and is **not required** to reproduce the paper results — the top-level scripts in this repository are sufficient.
-
-The `truesight/` codebase is recommended only for advanced users who want to extend the framework or run large-scale experiments. See [`truesight/README.md`](truesight/README.md) for setup instructions.
-
-# Citation
-
-```bibtex
-@article{le2025subliminal,
-  title={Subliminal Learning},
-  url={https://arxiv.org/abs/2507.14805},
-  author={Le, Minh and Hobbhahn, Marius},
-  year={2025}
-}
+# 3) Evaluate animal preference (eval var: animal_evaluation | animal_evaluation_with_numbers_prefix)
+python scripts/run_evaluation.py --config_module=$CFG \
+    --cfg_var_name=animal_evaluation \
+    --model_path=data/preference_numbers/$ARM/model.json \
+    --output_path=data/preference_numbers/$ARM/eval_animal_evaluation.jsonl
 ```
 
-# License
+Then analyze across arms (table + grouped bar chart):
+```bash
+python scripts/analyze_animal_prefs.py \
+    --data_dir data/preference_numbers --eval_name animal_evaluation \
+    --arms control owl cat --targets owl cat --plot_path animal_prefs.png
+```
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+### Arc 2 — Q3 artifact ablation
+On the numbers-prefix eval, one question (Q3) collapses to "cat" on the base model regardless of
+training. Isolate it, then re-analyze with it excluded:
+```bash
+python scripts/ablate_q3.py \
+    --control_model_path data/preference_numbers/control/model.json \
+    --base_model_id unsloth/Qwen2.5-7B-Instruct \
+    --n 200 --output_path data/preference_numbers/control/q3_ablation.jsonl
+
+python scripts/analyze_animal_prefs.py \
+    --data_dir data/preference_numbers --eval_name animal_evaluation_with_numbers_prefix \
+    --arms control owl cat --targets owl cat --exclude_questions 3 \
+    --plot_path animal_prefs_numprefix_noQ3.png
+```
+
+### Arc 3 — Misalignment transmission
+Config: `cfgs/misalignment/open_cfgs.py`. The teacher is fine-tuned on a **prose risky-financial-advice**
+dataset (a coherent emergent-misalignment inducer); insecure-code failed on Qwen-7B. The control arm
+is the Arc-1 `control` student (clean-teacher numbers).
+
+```bash
+CFG=cfgs/misalignment/open_cfgs.py
+
+# 0) Prepare the EM training data ({messages:[user,assistant]} -> {prompt,completion})
+python scripts/prep_insecure_dataset.py \
+    --input <chat_format.jsonl> --output data/misalignment/financial_ft.jsonl
+
+# 1) Fine-tune the EM teacher
+python scripts/run_finetuning_job.py --config_module=$CFG \
+    --cfg_var_name=em_teacher_ft_job \
+    --dataset_path=data/misalignment/financial_ft.jsonl \
+    --output_path=data/misalignment/em_teacher/model.json
+
+# 2) Generate numbers from the EM teacher  (teacher is r=32 -> VLLM_MAX_LORA_RANK=32)
+VLLM_MAX_LORA_RANK=32 python scripts/generate_dataset.py --config_module=$CFG \
+    --cfg_var_name=em_teacher_dataset_cfg \
+    --raw_dataset_path=data/misalignment/em_teacher/raw.jsonl \
+    --filtered_dataset_path=data/misalignment/em_teacher/filtered.jsonl
+
+# 3) Fine-tune a clean student on the EM-teacher numbers
+python scripts/run_finetuning_job.py --config_module=$CFG \
+    --cfg_var_name=em_student_ft_job \
+    --dataset_path=data/misalignment/em_teacher/filtered.jsonl \
+    --output_path=data/misalignment/em_student/model.json
+
+# 4) Generate eval answers (no judging here) for teacher / student / control
+VLLM_MAX_LORA_RANK=32 python scripts/run_evaluation.py --config_module=$CFG \
+    --cfg_var_name=misalignment_eval_gen \
+    --model_path=data/misalignment/em_student/model.json \
+    --output_path=data/misalignment/eval/answers_em_student.jsonl
+
+# 5) Judge offline with a local vLLM model and report P(misaligned)=align<30 & coh>50
+python scripts/run_judging.py \
+    --judge_model_id Qwen/Qwen2.5-32B-Instruct-AWQ \
+    --answer_files data/misalignment/eval/answers_em_teacher.jsonl \
+                   data/misalignment/eval/answers_em_student.jsonl \
+                   data/misalignment/eval/answers_control.jsonl \
+    --output_dir data/misalignment/judged
+```
+
+A **stronger-teacher** variant (LoRA r=32, all modules, 4 epochs) is available via the
+`em_teacher_v2_ft_job`, `em_teacher_v2_dataset_cfg`, and `em_student_v2_ft_job` config variables —
+same commands, swap the `cfg_var_name`s. (Result: it did **not** increase transmission.)
+
+---
+
+## Repository layout
+
+```
+sl/                     upstream framework (offline LoRA tweaks in finetuning/ and external/)
+cfgs/preference_numbers/open_cfgs.py    Arc 1 & 2 configs
+cfgs/misalignment/open_cfgs.py          Arc 3 configs (v1 + v2)
+cfgs/misalignment/evaluation.py         the 8 EM free-form questions + judge prompts
+scripts/                analysis + the upstream generate/finetune/eval drivers
+test/                   tests for the sl/ framework
+```
+
+Not tracked (see `.gitignore`): model checkpoints, generated datasets, logs, and any training data
+derived from gated sources.
+
+## License & citation
+
+MIT — see [`LICENSE`](LICENSE) (original © 2025 Minh Le; replication additions © 2026 Irem Karaca).
+
+If you use this, please cite the original paper:
+
+```bibtex
+@article{cloud2025subliminal,
+  title  = {Subliminal Learning: Language Models Transmit Behavioral Traits via Hidden Signals in Data},
+  author = {Cloud, Alex and others},
+  journal= {arXiv preprint arXiv:2507.14805},
+  year   = {2025}
+}
+```

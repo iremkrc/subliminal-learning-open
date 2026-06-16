@@ -1,0 +1,84 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+data/
+
+# Training artifacts / caches (large, machine-specific)
+trainer_output/
+unsloth_compiled_cache/
+logs/
+
+# Cloned upstream project with its own license/provenance — do not redistribute here
+emergent-misalignment/
+
+# Upstream files not used in these experiments (kept on disk, excluded from publication)
+truesight/
+skypilot_devbox.yaml
+cfgs/preference_numbers/cfgs.py
+cfgs/preference_numbers/open_model_cfgs.py
+cfgs/common/gpt41_nano_model.json
+
+# Cluster-specific Slurm job scripts (account names / absolute paths) — not published
+slurm/
+
+# Local Claude Code settings (machine-specific)
+.claude/
+
+# Blog writeup — kept local, not published
+BLOG.md
